@@ -1,0 +1,7 @@
+Fake report title
+Device,Serial Number,Device Timestamp,Record Type,Historic Glucose mg/dL
+Libre,AAA,12-01-2026 08:00 AM,0,100
+Libre,AAA,12-01-2026 08:05 AM,0,105
+Libre,AAA,12-01-2026 08:07 AM,1,
+Libre,F50C8740-CA22-48AF-82CC-301DFD3F1822,12-01-2026 08:05 AM,0,105
+Libre,AAA,05-21-2026 03:00 AM,0,50
