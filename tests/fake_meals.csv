@@ -1,0 +1,4 @@
+eaten_at,message_time,meal,carbs_g,protein_g,fat_g,calories,macro_source,time_source,notes
+2026-01-05T08:00:00-05:00,2026-01-05T08:00:00-05:00,oatmeal,50,10,5,300,chat,logged,
+2026-01-05T12:30:00-05:00,2026-01-05T12:30:00-05:00,chicken rice bowl,70,40,15,600,chat,logged,
+2026-01-05T23:30:00-05:00,2026-01-05T23:30:00-05:00,tuna sandwich,35,25,10,350,chat,adjusted,CHECK TIME: guessed
