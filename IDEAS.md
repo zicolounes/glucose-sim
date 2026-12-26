@@ -1,0 +1,1 @@
+Water affecting glucose, add new libre export, add chatgpt summer meals, test 6hr insulin sensitivity vs 24hr sens gap
