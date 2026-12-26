@@ -46,7 +46,7 @@ def load_meals(path):
     m["message_time"] = pd.to_datetime(m["message_time"], utc = True)
     m["message_time"] = m["message_time"].dt.tz_convert("America/New_York")
     m["trusted"] = ~m["notes"].str.startswith("CHECK TIME", na=False)
-
+    m["trusted"] = m["trusted"] & ~m["notes"].str.contains("DAY LOOKS INCOMPLETE", na=False)
     start = pd.Timestamp("2026-12-14 18:00", tz="America/New_York")
     end = pd.Timestamp("2026-12-17 00:00", tz="America/New_York")
     m.loc[(m["message_time"] > start) & (m["message_time"] < end), "trusted" ] = False
