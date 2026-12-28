@@ -39,7 +39,7 @@ def load_workouts(path):
     return workouts[["start", "end", "endestimated", "type"]]
 
 def load_meals(path):
-    m = pd.read_csv(path)
+    m = pd.read_csv(path, dtype={"notes":str})
     m["eaten_at"] = pd.to_datetime(m["eaten_at"], utc = True)
     m["eaten_at"] = m["eaten_at"].dt.tz_convert("America/New_York")
     m = m.sort_values("eaten_at")
