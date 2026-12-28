@@ -52,3 +52,121 @@ def load_meals(path):
     m.loc[(m["message_time"] > start) & (m["message_time"] < end), "trusted" ] = False
     return m[["eaten_at" , "meal", "carbs_g", "protein_g", "fat_g", "trusted"]]
 
+def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, summer_path):
+    
+   
+    
+
+    glucose = load_libre(libre_path)
+    meals = load_meals(claude_meals_path)
+    mealsgpt = load_meals(gpt_meals_path)
+
+    meals = pd.concat([meals, mealsgpt], ignore_index = True)
+    workouts = load_workouts(checkins_path)
+
+    summer = pd.read_csv(summer_path)
+    summer = summer[summer["workout_start"].notna()]          # keep rows with a time
+    summer["start"] = pd.to_datetime(summer["workout_start"], utc=True)
+    summer["end"] = summer["start"] + pd.Timedelta(minutes=60)
+    summer["type"] = summer["label"]
+
+    ny_date = summer["start"].dt.tz_convert("America/New_York").dt.date.astype(str)
+    summer = summer[~ny_date.isin(["2026-08-26", "2026-09-12"])]   # already in gym scans
+
+    workouts["start"] = workouts["start"].dt.tz_convert("UTC")
+    workouts["end"] = workouts["end"].dt.tz_convert("UTC")
+    workouts = pd.concat([workouts, summer[["start", "end", "type"]]], ignore_index=True)
+    workouts = workouts.sort_values("end")
+    meals = meals[meals["trusted"]].copy()
+    glucose = glucose[~glucose["artifact"]]
+
+    meals["eaten_utc"] = meals["eaten_at"].dt.tz_convert("UTC")
+
+    meals = meals.sort_values("eaten_utc")
+    glucose = glucose.sort_values("time_utc")
+
+
+    new = meals["eaten_utc"].diff() > pd.Timedelta(minutes=30)
+    new.iloc[0] = True
+
+    meals["event"] = new.cumsum()
+
+    meals = meals.groupby("event").agg(
+        eaten_at=("eaten_at", "first"),
+        eaten_utc=("eaten_utc", "first"),
+        meal=("meal", " + ".join),
+        carbs_g=("carbs_g", "sum"),
+        protein_g=("protein_g", "sum"),
+        fat_g=("fat_g", "sum"),
+    ).reset_index()
+
+    table = pd.merge_asof(meals, glucose[["time_utc", "Historic Glucose mg/dL"]], left_on="eaten_utc", right_on="time_utc", direction="nearest", tolerance=pd.Timedelta(minutes=10))
+
+    table = table.rename(columns={"Historic Glucose mg/dL": "glucose_at_meal"})
+    
+
+    table["tm30"] = table["eaten_utc"] - pd.Timedelta(minutes=30)
+    gm30 = glucose[["time_utc", "Historic Glucose mg/dL"]].rename(columns={"time_utc": "time_m30", "Historic Glucose mg/dL": "glucose_m30"})
+    table = pd.merge_asof(table, gm30[["time_m30", "glucose_m30"]], left_on="tm30", right_on="time_m30", direction="nearest", tolerance=pd.Timedelta(minutes=10))
+    table["trend_30"] = table["glucose_at_meal"] - table["glucose_m30"]
+
+
+
+    def add_glucose_at(table, glucose, minutes):
+        table[f"t{minutes}"] = table["eaten_utc"] + pd.Timedelta(minutes=minutes)
+        g = glucose[["time_utc", "Historic Glucose mg/dL"]].rename(columns={"time_utc": f"time_{minutes}", "Historic Glucose mg/dL": f"glucose_{minutes}"})
+        table = pd.merge_asof(table, g, left_on=f"t{minutes}", right_on=f"time_{minutes}",direction="nearest", tolerance=pd.Timedelta(minutes=10))
+        table[f"change_{minutes}"] = table[f"glucose_{minutes}"] - table["glucose_at_meal"]
+        return table
+
+
+    for m in [30, 60, 90, 120]:
+        table = add_glucose_at(table, glucose, m)
+
+    
+    
+    def peak_after(row):
+        window = glucose[(glucose["time_utc"] >= row["eaten_utc"]) & (glucose["time_utc"] <= row["eaten_utc"] + pd.Timedelta(minutes=120))]
+        return window["Historic Glucose mg/dL"].max()
+
+
+    table["peak_120"] = table.apply(peak_after, axis=1)
+    table["rise_120"] = table["peak_120"] - table["glucose_at_meal"]
+
+
+    table["carbs_to_protein"] = (table["carbs_g"]) / (table["protein_g"] + 1)
+    table["carbs_to_fat"] = (table["carbs_g"]) / (table["fat_g"] + 1)
+
+
+
+
+    def workout_after(row):
+        mask = (workouts["start"] >= row["eaten_utc"]) & (workouts["start"] <= row["eaten_utc"] + pd.Timedelta(minutes=60))
+        return mask.any()
+
+    table["workout_after"] = table.apply(workout_after, axis=1)
+
+
+    w = workouts[["end"]].sort_values("end")
+    w["end"] = w["end"].dt.tz_convert("UTC")
+    table = pd.merge_asof(table, w, left_on="eaten_utc", right_on="end", direction="backward")
+    table["mins_since_workout"] = (table["eaten_utc"] - table["end"]).dt.total_seconds() / 60
+
+    table["mins_since_workout"] = table["mins_since_workout"].clip(upper=360)
+
+    
+
+    table = table.dropna(subset=["glucose_at_meal", "change_60"])
+
+
+    table = table.loc[table["carbs_g"] != 0]
+
+    
+    for col in ["change_30", "change_60", "change_90","change_120"]:
+        guess = table[col].mean()
+        mae = (table[col] - guess).abs().mean()
+        print(col, round(guess, 1), round(mae, 1))
+        
+    table["mins_since_workout"] = table["mins_since_workout"].fillna(360)
+    table = table.dropna(subset=["trend_30"])
+    return table
