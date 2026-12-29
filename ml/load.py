@@ -163,10 +163,7 @@ def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, s
     table = table.loc[table["carbs_g"] != 0]
 
     
-    for col in ["change_30", "change_60", "change_90","change_120"]:
-        guess = table[col].mean()
-        mae = (table[col] - guess).abs().mean()
-        print(col, round(guess, 1), round(mae, 1))
+   
         
     table["mins_since_workout"] = table["mins_since_workout"].fillna(360)
     table = table.dropna(subset=["trend_30"])
