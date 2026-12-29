@@ -153,9 +153,10 @@ def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, s
     table["mins_since_workout"] = (table["eaten_utc"] - table["end"]).dt.total_seconds() / 60
 
     table["mins_since_workout"] = table["mins_since_workout"].clip(upper=360)
-
+    table["hour"] = table["eaten_at"].dt.hour
+    table["mins_since_last_meal"] = (table["eaten_utc"].diff().dt.total_seconds()/60).clip(upper=360).fillna(360)
     
-
+    
     table = table.dropna(subset=["glucose_at_meal", "change_60"])
 
 
