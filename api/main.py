@@ -2,7 +2,8 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 import pandas as pd
 import joblib
-
+from sqlalchemy.orm import Session
+from api.db import engine, Prediction
 
 app = FastAPI()
 model = joblib.load("models/glucose_model.joblib")
@@ -26,5 +27,10 @@ def health():
 @app.post("/predict")
 def predict(meal: Meal):
     row = pd.DataFrame([meal.model_dump()])
-    pred = model.predict(row)
-    return {"change_60": float(pred[0])}
+    change_60 = float(model.predict(row)[0])
+
+    with Session(engine) as session:
+        session.add(Prediction(**meal.model_dump(), change_60=change_60))
+        session.commit()
+
+    return {"change_60": change_60}
