@@ -49,7 +49,17 @@ def load_workouts(path):
     workouts.loc[(workouts["start"] == pd.Timestamp("2026-12-04 22:41", tz="America/New_York")), "type"] = "basketball"
     fake = workouts["start"] == pd.Timestamp("2026-10-23 17:41", tz="America/New_York")
     workouts = workouts[~fake]
+    bench_test = workouts["start"] == pd.Timestamp("2026-12-19 13:34", tz="America/New_York")   # quick bench max test, not a full lift
+    workouts = workouts[~bench_test]
     workouts.loc[workouts["start"].isin(soccer_times), "type"] = "soccer"
+    return workouts[["start", "end", "endestimated", "type"]]
+
+def load_app_workouts(path):
+    workouts = pd.read_csv(path)
+    workouts["start"] = pd.to_datetime(workouts["start"]).dt.tz_localize("America/New_York")
+    workouts["end"] = pd.to_datetime(workouts["end"]).dt.tz_localize("America/New_York")
+    workouts["endestimated"] = False   # real end times from the app, not start + 60
+    workouts = workouts.sort_values("start")
     return workouts[["start", "end", "endestimated", "type"]]
 
 def load_meals(path):
@@ -66,7 +76,7 @@ def load_meals(path):
     m.loc[(m["message_time"] > start) & (m["message_time"] < end), "trusted" ] = False
     return m[["eaten_at" , "meal", "carbs_g", "protein_g", "fat_g", "trusted"]]
 
-def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, summer_path, dexcom_path=None):
+def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, summer_path, dexcom_path=None, app_workouts_path=None):
     
    
     
@@ -95,6 +105,11 @@ def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, s
     workouts["start"] = workouts["start"].dt.tz_convert("UTC")
     workouts["end"] = workouts["end"].dt.tz_convert("UTC")
     workouts = pd.concat([workouts, summer[["start", "end", "type"]]], ignore_index=True)
+    if app_workouts_path is not None:
+        app_workouts = load_app_workouts(app_workouts_path)
+        app_workouts["start"] = app_workouts["start"].dt.tz_convert("UTC")
+        app_workouts["end"] = app_workouts["end"].dt.tz_convert("UTC")
+        workouts = pd.concat([workouts, app_workouts], ignore_index=True)
     workouts = workouts.sort_values("end")
     meals = meals[meals["trusted"]].copy()
     glucose = glucose[~glucose["artifact"]]
