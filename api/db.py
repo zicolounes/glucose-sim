@@ -1,13 +1,14 @@
 import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
-
-load_dotenv()
-engine = create_engine(os.environ["DATABASE_URL"])
-
 from datetime import datetime
 from sqlalchemy import DateTime, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+load_dotenv()
+engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///./test.db"))
+
 
 class Base(DeclarativeBase):
     pass

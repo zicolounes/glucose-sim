@@ -3,9 +3,10 @@ from pydantic import BaseModel
 import pandas as pd
 import joblib
 from sqlalchemy.orm import Session
-from api.db import engine, Prediction
+from api.db import engine, Prediction, Base
 
 app = FastAPI()
+Base.metadata.create_all(engine)
 model = joblib.load("models/glucose_model.joblib")
 
 
