@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Glucose Simulator</title>
+</head>
+<body>
+  <h1>Glucose Simulator</h1>
+  <p><b>Awareness tool only. Not for insulin dosing or medical decisions.</b></p>
+
+  <form id="meal-form">
+    <label>Carbs (g) <input name="carbs_g" type="number" value="50"></label><br>
+    <label>Protein (g) <input name="protein_g" type="number" value="20"></label><br>
+    <label>Fat (g) <input name="fat_g" type="number" value="10"></label><br>
+    <label>Glucose now (mg/dL) <input name="glucose_at_meal" type="number" value="100"></label><br>
+    <label>Trend last 30 min (mg/dL) <input name="trend_30" type="number" value="0"></label><br>
+    <label>Hour of day (0-23) <input name="hour" type="number" value="12"></label><br>
+    <label>Minutes since last meal <input name="mins_since_last_meal" type="number" value="360"></label><br>
+    <label>Minutes since last workout <input name="mins_since_workout" type="number" value="360"></label><br>
+    <label>Workout after this meal <input name="workout_after" type="checkbox"></label><br>
+    <button type="submit">Predict</button>
+  </form>
+
+  <h2 id="result"></h2>
+
+  <script>
+    const form = document.getElementById("meal-form");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      for (const key in data) data[key] = Number(data[key]);
+      data.workout_after = form.workout_after.checked;
+
+      const response = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      const result = await response.json();
+      document.getElementById("result").textContent =
+        "Predicted change in 60 min: " + result.change_60.toFixed(0) + " mg/dL";
+    });
+  </script>
+</body>
+</html>

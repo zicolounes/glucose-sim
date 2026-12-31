@@ -4,6 +4,7 @@ import pandas as pd
 import joblib
 from sqlalchemy.orm import Session
 from api.db import engine, Prediction, Base
+from fastapi.responses import FileResponse
 
 app = FastAPI()
 Base.metadata.create_all(engine)
@@ -24,6 +25,10 @@ class Meal(BaseModel):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.get("/")
+def home():
+    return FileResponse("api/static/index.html")
 
 @app.post("/predict")
 def predict(meal: Meal):
