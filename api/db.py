@@ -7,7 +7,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 load_dotenv()
-engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///./test.db"))
+engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///./test.db"), pool_pre_ping=True)
 
 
 class Base(DeclarativeBase):
