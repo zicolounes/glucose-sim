@@ -1,0 +1,2 @@
+eaten_at,message_time,meal,carbs_g,protein_g,fat_g,calories,macro_source,time_source,notes
+2026-12-10 18:00:00-05:00,2026-12-10 18:02:00-05:00,test dinner,50,30,10,410,chat,logged,

@@ -18,6 +18,20 @@ def load_libre(path):
 
     return historic
 
+def load_dexcom(path):
+    df = pd.read_csv(path)
+    egv = df[df["Event Type"] == "EGV"].copy()
+    # same column names as load_libre, so the two can be stacked with concat
+    egv = egv.rename(columns={"Timestamp (YYYY-MM-DDThh:mm:ss)": "Device Timestamp", "Glucose Value (mg/dL)": "Historic Glucose mg/dL"})
+    egv["Device Timestamp"] = pd.to_datetime(egv["Device Timestamp"])
+    # Dexcom writes the words Low / High outside its 40-400 range
+    egv["Historic Glucose mg/dL"] = pd.to_numeric(egv["Historic Glucose mg/dL"].replace({"Low": 40, "High": 400}))
+    egv = egv.sort_values("Device Timestamp")
+    egv["artifact"] = False
+    egv["time_utc"] = egv["Device Timestamp"].dt.tz_localize("America/New_York").dt.tz_convert("UTC")
+    egv["sensor"] = "dexcom"
+    return egv[["Device Timestamp", "Historic Glucose mg/dL", "artifact", "time_utc", "sensor"]]
+
 def load_workouts(path):
     checkins = pd.read_csv(path)
     checkins["checked_in_at"] = pd.to_datetime(checkins["checked_in_at"]) 
@@ -52,12 +66,17 @@ def load_meals(path):
     m.loc[(m["message_time"] > start) & (m["message_time"] < end), "trusted" ] = False
     return m[["eaten_at" , "meal", "carbs_g", "protein_g", "fat_g", "trusted"]]
 
-def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, summer_path):
+def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, summer_path, dexcom_path=None):
     
    
     
 
     glucose = load_libre(libre_path)
+    glucose["sensor"] = "libre"
+    if dexcom_path is not None:
+        dexcom = load_dexcom(dexcom_path)
+        dexcom = dexcom[dexcom["time_utc"] > glucose["time_utc"].max()]   # Libre wins if both sensors overlap
+        glucose = pd.concat([glucose, dexcom], ignore_index=True)
     meals = load_meals(claude_meals_path)
     mealsgpt = load_meals(gpt_meals_path)
 
