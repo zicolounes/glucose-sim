@@ -7,4 +7,12 @@ drift = build_drift_table("data/glucosedata1229.csv", "data/raw/dexcom.csv")
 gm = DriftGlucoseModel()
 gm.fit(table, drift)
 joblib.dump(gm, "models/glucose_model.joblib", compress=3)
+
+# one more model for each of the other times on the web app's chart
+for minutes in [30, 90, 120]:
+    target = f"change_{minutes}"
+    other = DriftGlucoseModel(target)
+    other.fit(table.dropna(subset=[target]), drift)
+    joblib.dump(other, f"models/glucose_model_{minutes}.joblib", compress=3)
+
 print("trained on", len(table), "meals and", len(drift), "glucose readings")
