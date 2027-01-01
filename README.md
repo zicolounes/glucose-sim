@@ -19,7 +19,7 @@ Browser (HTML form) ──POST /predict (JSON)──▶ FastAPI
                                                 │
                                    Pydantic checks the 9 inputs
                                                 │
-                                   Ridge regression model (scikit-learn)
+                                   Drift + meal model (scikit-learn)   
                                                 │
                                    SQLAlchemy saves the prediction ──▶ Postgres (Neon)
                                                 │
@@ -27,7 +27,7 @@ Browser ◀────────── {"change_60": 54.1} ──────
 ```
 
 - **API:** FastAPI with Pydantic validation; bad input gets a 422 error.
-- **Model:** scikit-learn Ridge regression, trained once and saved with joblib.
+- **Model:** scikit-learn, in two parts. A drift model learns from every glucose reading where my glucose usually goes next, then a meal correction (average of Ridge regression and trees) adds what the drift model missed. Trained once and saved with joblib.
 - **Database:** Postgres hosted on Neon, accessed through SQLAlchemy's ORM. Every prediction is saved with a timestamp.
 - **Container:** Docker image with only the runtime dependencies (`requirements-api.txt`).
 - **CI:** GitHub Actions runs the test suite on every push.

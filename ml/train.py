@@ -1,9 +1,10 @@
 import joblib
-from ml.load import build_table
-from ml.model import GlucoseModel
+from ml.load import build_table, build_drift_table
+from ml.model import DriftGlucoseModel
 
-table = build_table("data/glucosedata1229.csv", "data/raw/meals_claude.csv", "data/raw/meals_chatgpt.csv", "data/raw/gym_checkins.csv", "data/raw/gym_days_chatgpt.csv")          
-gm = GlucoseModel()
-gm.fit(table)
-joblib.dump(gm, "models/glucose_model.joblib")
-print("trained on", len(table), "meals")
+table = build_table("data/glucosedata1229.csv", "data/raw/meals_claude.csv", "data/raw/meals_chatgpt.csv", "data/raw/gym_checkins.csv", "data/raw/gym_days_chatgpt.csv", "data/raw/dexcom.csv", "data/raw/app_workouts.csv")
+drift = build_drift_table("data/glucosedata1229.csv", "data/raw/dexcom.csv")          
+gm = DriftGlucoseModel()
+gm.fit(table, drift)
+joblib.dump(gm, "models/glucose_model.joblib", compress=3)
+print("trained on", len(table), "meals and", len(drift), "glucose readings")
