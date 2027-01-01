@@ -21,3 +21,8 @@ def test_predict_bad_input():
     bad = {**meal, "carbs_g": "lots"}
     response = client.post("/predict", json=bad)
     assert response.status_code == 422
+
+def test_predict_has_all_chart_times():
+    response = client.post("/predict", json=meal)
+    for minutes in [30, 60, 90, 120]:
+        assert isinstance(response.json()[f"change_{minutes}"], float)

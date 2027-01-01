@@ -3,6 +3,18 @@
 <head>
   <meta charset="utf-8">
   <title>Glucose Simulator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    #projection { max-width: 640px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #191919; }
+    #projection h2 { font-size: 18px; margin-bottom: 4px; }
+    #projection p { font-size: 13px; color: #666666; margin: 4px 0; }
+    #chart { width: 100%; height: auto; display: block; }
+    #chart text { font-size: 13px; fill: #666666; }
+    #chart .value { font-weight: 600; fill: #191919; }
+    @media (max-width: 520px) { #chart text { font-size: 22px; } }
+    #projection table { font-size: 14px; border-collapse: collapse; margin-top: 8px; }
+    #projection th, #projection td { text-align: left; padding: 4px 16px 4px 0; border-bottom: 1px solid #e7e7e7; }
+  </style>
 </head>
 <body>
   <h1>Glucose Simulator</h1>
@@ -23,6 +35,17 @@
 
   <h2 id="result"></h2>
 
+  <section id="projection" hidden>
+    <h2>Projected sugar levels for the next 2 hours</h2>
+    <p id="readout"></p>
+    <svg id="chart" viewBox="0 0 640 320" role="img" aria-label="Projected glucose for the next 2 hours. The same numbers are in the table below."></svg>
+    <p>Minutes from now, in mg/dL. Large dots are the predictions. Small dots just join them smoothly. Dashed lines mark 70 and 180 mg/dL. The shaded area is the usual error in past tests (about 20 to 24 mg/dL); real readings often land outside it.</p>
+    <table>
+      <thead><tr><th>Time</th><th>Projected</th><th>Change</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
   <script>
     const form = document.getElementById("meal-form");
     form.addEventListener("submit", async (event) => {
@@ -39,7 +62,108 @@
       const result = await response.json();
       document.getElementById("result").textContent =
         "Predicted change in 60 min: " + result.change_60.toFixed(0) + " mg/dL";
+      drawProjection(data.glucose_at_meal, result);
     });
+
+    // ---- CGM-style chart ----
+    const USUAL_ERROR = { 0: 0, 30: 20, 60: 24, 90: 24, 120: 24 };   // average miss in past tests (MAE)
+    const chart = document.getElementById("chart");
+
+    function add(tag, attributes, text) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const name in attributes) element.setAttribute(name, attributes[name]);
+      if (text !== undefined) element.textContent = text;
+      chart.appendChild(element);
+      return element;
+    }
+
+    // glucose at any minute, on a smooth line through the 5 points that never overshoots them
+    function smooth(points, minute) {
+      const slopes = points.slice(1).map((p, i) => (p.glucose - points[i].glucose) / 30);
+      const tilt = points.map((p, i) => {
+        if (i === 0) return slopes[0];
+        if (i === points.length - 1) return slopes[i - 1];
+        if (slopes[i - 1] * slopes[i] <= 0) return 0;
+        return 2 * slopes[i - 1] * slopes[i] / (slopes[i - 1] + slopes[i]);
+      });
+      const i = Math.min(Math.floor(minute / 30), points.length - 2);
+      const t = (minute - points[i].minute) / 30;
+      return (1 + 2 * t) * (1 - t) ** 2 * points[i].glucose + t * (1 - t) ** 2 * 30 * tilt[i]
+        + t * t * (3 - 2 * t) * points[i + 1].glucose + t * t * (t - 1) * 30 * tilt[i + 1];
+    }
+
+    function drawProjection(now, result) {
+      const points = [0, 30, 60, 90, 120].map((minute) => ({
+        minute: minute,
+        glucose: minute === 0 ? now : now + result["change_" + minute],
+        error: USUAL_ERROR[minute],
+      }));
+      const highest = Math.max(...points.map((p) => p.glucose + p.error));
+      const lowest = Math.min(...points.map((p) => p.glucose - p.error));
+      const top = Math.max(300, Math.ceil(highest / 50) * 50);
+      const bottom = Math.min(40, Math.floor(lowest / 20) * 20);
+      const x = (minute) => 48 + minute / 120 * 520;
+      const y = (glucose) => 280 - (glucose - bottom) / (top - bottom) * 260;
+      const label = (p) => (p.minute === 0 ? "Now" : "+" + p.minute + " min");
+      const shortLabel = (p) => (p.minute === 0 ? "Now" : "+" + p.minute);
+
+      chart.replaceChildren();
+      add("rect", { x: 48, y: y(180), width: 520, height: y(70) - y(180), fill: "#f3f3f3" });
+      for (let glucose = 100; glucose <= top; glucose += 100) {
+        add("line", { x1: 48, x2: 568, y1: y(glucose), y2: y(glucose), stroke: "#e7e7e7" });
+        add("text", { x: 40, y: y(glucose) + 4, "text-anchor": "end" }, glucose);
+      }
+      for (const limit of [70, 180]) {
+        add("line", { x1: 48, x2: 568, y1: y(limit), y2: y(limit), stroke: "#666666", "stroke-width": 1.5, "stroke-dasharray": "6 4" });
+        add("text", { x: 574, y: y(limit) + 4 }, limit);
+      }
+      for (const p of points) {
+        add("text", { x: x(p.minute), y: 304, "text-anchor": "middle" }, shortLabel(p));
+      }
+
+      const upper = points.map((p) => x(p.minute) + "," + y(p.glucose + p.error));
+      const lower = points.map((p) => x(p.minute) + "," + y(p.glucose - p.error)).reverse();
+      add("polygon", { points: upper.concat(lower).join(" "), fill: "#257de0", "fill-opacity": 0.12 });
+
+      for (let minute = 5; minute < 120; minute += 5) {
+        if (minute % 30 !== 0) add("circle", { cx: x(minute), cy: y(smooth(points, minute)), r: 3, fill: "#257de0" });
+      }
+      for (const p of points) {
+        add("circle", { cx: x(p.minute), cy: y(p.glucose), r: 6, fill: "#257de0", stroke: "#ffffff", "stroke-width": 2 });
+        add("text", { x: x(p.minute), y: y(p.glucose) - 13, "text-anchor": "middle", class: "value" }, p.glucose.toFixed(0));
+      }
+
+      // move over the chart (or tap it) to read the nearest prediction
+      const marker = add("line", { y1: 20, y2: 280, stroke: "#666666", visibility: "hidden" });
+      const readout = document.getElementById("readout");
+      const hint = "Move over the chart to read each time.";
+      readout.textContent = hint;
+      chart.onpointermove = (event) => {
+        const box = chart.getBoundingClientRect();
+        const minute = ((event.clientX - box.left) / box.width * 640 - 48) / 520 * 120;
+        const p = points[Math.max(0, Math.min(4, Math.round(minute / 30)))];
+        marker.setAttribute("x1", x(p.minute));
+        marker.setAttribute("x2", x(p.minute));
+        marker.setAttribute("visibility", "visible");
+        readout.textContent = p.glucose.toFixed(0) + " mg/dL, " + label(p).toLowerCase()
+          + (p.error ? " (usual error " + p.error + " either way)" : "");
+      };
+      chart.onpointerleave = () => {
+        marker.setAttribute("visibility", "hidden");
+        readout.textContent = hint;
+      };
+
+      const rows = document.getElementById("rows");
+      rows.replaceChildren();
+      for (const p of points) {
+        const row = rows.insertRow();
+        const change = Math.round(p.glucose - now);
+        row.insertCell().textContent = label(p);
+        row.insertCell().textContent = p.glucose.toFixed(0) + " mg/dL";
+        row.insertCell().textContent = p.minute === 0 ? "-" : (change > 0 ? "+" : "") + change;
+      }
+      document.getElementById("projection").hidden = false;
+    }
   </script>
 </body>
 </html>

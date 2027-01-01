@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 app = FastAPI()
 Base.metadata.create_all(engine)
 model = joblib.load("models/glucose_model.joblib")
+other_models = {minutes: joblib.load(f"models/glucose_model_{minutes}.joblib") for minutes in [30, 90, 120]}
 
 
 class Meal(BaseModel):
@@ -39,4 +40,5 @@ def predict(meal: Meal):
         session.add(Prediction(**meal.model_dump(), change_60=change_60))
         session.commit()
 
-    return {"change_60": change_60}
+    others = {f"change_{minutes}": float(m.predict(row)[0]) for minutes, m in other_models.items()}
+    return {"change_60": change_60, **others}
