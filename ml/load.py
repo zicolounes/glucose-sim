@@ -202,3 +202,20 @@ def build_table(libre_path, claude_meals_path,  gpt_meals_path, checkins_path, s
     table["mins_since_workout"] = table["mins_since_workout"].fillna(360)
     table = table.dropna(subset=["trend_30"])
     return table
+
+def build_drift_table(libre_path, dexcom_path):
+    # one row per glucose reading (no meals needed), with the same column names the model uses
+    glucose = pd.concat([load_libre(libre_path), load_dexcom(dexcom_path)], ignore_index=True)
+    glucose = glucose[~glucose["artifact"]].sort_values("time_utc")
+    drift = glucose[["time_utc", "Historic Glucose mg/dL"]].rename(columns={"Historic Glucose mg/dL": "glucose_at_meal"})
+    drift["hour"] = drift["time_utc"].dt.tz_convert("America/New_York").dt.hour
+
+    for name, minutes in [("before_30", -30), ("after_30", 30), ("after_60", 60), ("after_90", 90), ("after_120", 120)]:
+        g = glucose[["time_utc", "Historic Glucose mg/dL"]].rename(columns={"time_utc": f"time_{name}", "Historic Glucose mg/dL": name})
+        drift["t"] = drift["time_utc"] + pd.Timedelta(minutes=minutes)
+        drift = pd.merge_asof(drift, g, left_on="t", right_on=f"time_{name}", direction="nearest", tolerance=pd.Timedelta(minutes=10))
+
+    drift["trend_30"] = drift["glucose_at_meal"] - drift["before_30"]
+    for minutes in [30, 60, 90, 120]:
+        drift[f"change_{minutes}"] = drift[f"after_{minutes}"] - drift["glucose_at_meal"]
+    return drift[["time_utc", "glucose_at_meal", "trend_30", "hour", "change_30", "change_60", "change_90", "change_120"]]
