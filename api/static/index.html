@@ -36,6 +36,7 @@
     .page { max-width: 1168px; margin: 0 auto; padding: 24px 24px 64px; }
     .public-only { display: block; }
     .my-page .public-only { display: none !important; }
+    html:not(.my-page) .my-only { display: none; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     a, summary { color: var(--accent); }
     a { text-underline-offset: 4px; }
@@ -76,6 +77,8 @@
     input[type="checkbox"] { flex: none; width: 24px; height: 24px; accent-color: var(--accent); }
     button { font: inherit; font-weight: 500; width: 100%; height: 48px; color: #fff; background: var(--accent); border: 0; border-radius: 4px; cursor: pointer; }
     button:hover { background: var(--accent-dark); }
+    #track { margin-top: 8px; color: var(--accent); background: none; border: 1px solid var(--accent); }
+    #track:hover { color: var(--accent-dark); border-color: var(--accent-dark); }
     #problem { margin-top: 8px; min-height: 24px; }
 
     table { border-collapse: collapse; text-align: left; }
@@ -95,7 +98,7 @@
       .tool { margin-top: 48px; }
       /* numbers on the left, chart on the right, meal form in a strip below */
       #projection { display: grid; grid-template: "mode chart" auto "reading chart" 1fr ". readout" auto ". numbers" auto / 224px 1fr; column-gap: 64px; }
-      #mode { grid-area: mode; }
+      .mode-area { grid-area: mode; }
       .reading { grid-area: reading; grid-template-columns: 1fr; align-content: start; }
       #chart { grid-area: chart; height: 360px; margin-top: 0; }
       #readout { grid-area: readout; }
@@ -120,7 +123,10 @@
     <main>
       <div class="tool">
         <section id="projection" aria-label="Prediction">
-          <p id="mode"></p>
+          <div class="mode-area">
+            <p id="mode"></p>
+            <p id="too-big" hidden>The model has never seen a meal over 180 g of carbs, so this is a rough guess and may be far too low.</p>
+          </div>
           <dl class="reading">
             <div>
               <dt>Now</dt>
@@ -128,7 +134,7 @@
               <dd id="now-note">mg/dL</dd>
             </div>
             <div>
-              <dt>In 60 minutes</dt>
+              <dt id="in-60-label">In 60 minutes</dt>
               <dd class="number" id="in-60">&ndash;</dd>
               <dd id="in-60-note">mg/dL</dd>
             </div>
@@ -174,6 +180,7 @@
             <div class="action">
               <label><input name="workout_after" type="checkbox"> Workout after this meal</label>
               <button type="submit">Predict</button>
+              <button type="button" id="track" class="my-only">I'm eating now</button>
             </div>
           </div>
           <p id="problem" role="alert"></p>
@@ -188,13 +195,13 @@
             <thead><tr><th scope="col">Method</th><th scope="col">Average miss at 60 min</th></tr></thead>
             <tbody>
               <tr><td>Guessing my average change</td><td>33 mg/dL</td></tr>
-              <tr><td>This model</td><td>23 mg/dL</td></tr>
+              <tr><td>This model</td><td>22 mg/dL</td></tr>
             </tbody>
           </table>
         </section>
         <section>
           <h2>Where it falls short</h2>
-          <p>It underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 43.</p>
+          <p>It underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 46.</p>
         </section>
         <section>
           <h2>How it was built</h2>
@@ -211,7 +218,7 @@
   <script type="application/json" id="example">
     {
       "meal": {"carbs_g": 50, "protein_g": 20, "fat_g": 10, "trend_30": 0, "workout_after": false, "mins_since_workout": 360, "glucose_at_meal": 100, "hour": 12, "mins_since_last_meal": 360},
-      "result": {"change_30": 39.47, "change_60": 55.81, "change_90": 41.65, "change_120": 27.36}
+      "result": {"change_30": 37.13, "change_60": 50.87, "change_90": 32.79, "change_120": 23.28}
     }
   </script>
 
@@ -221,6 +228,7 @@
 
     // on my private page (/me), fill in my live Dexcom glucose, trend and the time
     async function fillFromDexcom() {
+      form.mins_since_last_meal.value = form.mins_since_last_meal.defaultValue;
       const mode = byId("mode");
       mode.textContent = "Getting your Dexcom reading...";
       form.hour.value = new Date().getHours();
@@ -248,7 +256,8 @@
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const button = form.querySelector("button");
+      if (tracking) { byId("problem").textContent = "You are following a meal. Press Stop following this meal first."; return; }
+      const button = form.querySelector("button[type=submit]");
       if (button.getAttribute("aria-busy") === "true") return;
       const data = Object.fromEntries(new FormData(form));
       for (const key in data) data[key] = Number(data[key]);
@@ -266,6 +275,8 @@
         if (!response.ok) throw new Error();
         const result = await response.json();
         if (!isMyPage) byId("mode").textContent = "Your meal: " + describe(data);
+        // the biggest meal in my training data is 180 g of carbs
+        byId("too-big").hidden = data.carbs_g <= 180;
         show(data.glucose_at_meal, result);
         byId("result").textContent = "Predicted glucose in 60 minutes: " + byId("in-60").textContent
           + " mg/dL, " + byId("in-60-note").textContent.replace("mg/dL, ", "") + ".";
@@ -278,8 +289,78 @@
       button.textContent = "Predict";
     });
 
+    // ---- following a meal on /me: real readings so far, and a new prediction every 5 minutes ----
+    // the meal is remembered in this browser only, so reloading the page doesn't lose it
+    let tracking = isMyPage ? JSON.parse(localStorage.getItem("tracking")) : null;
+    let skipped = isMyPage ? localStorage.getItem("skipped") : null;   // a logged meal I pressed stop on
+
+    function setTracking(meal) {
+      tracking = meal;
+      if (meal) localStorage.setItem("tracking", JSON.stringify(meal));
+      else localStorage.removeItem("tracking");
+      byId("track").textContent = meal ? "Stop following this meal" : "I'm eating now";
+    }
+
+    function readForm() {
+      const data = Object.fromEntries(new FormData(form));
+      for (const key in data) data[key] = Number(data[key]);
+      data.workout_after = form.workout_after.checked;
+      return data;
+    }
+
+    // the newest meal my CALORIES chat wrote in my Google Sheet, if it started in the last 2 hours
+    async function checkFoodLog() {
+      const response = await fetch("/me/meal");
+      if (!response.ok) throw new Error((await response.json()).detail);
+      const meal = await response.json();
+      if (!meal || meal.minutes_ago >= 120 || meal.started_at === skipped) return;
+      if (tracking && !tracking.from_log && new Date(meal.started_at) - new Date(tracking.started_at) < 30 * 60000) return;
+      for (const name of ["carbs_g", "protein_g", "fat_g", "mins_since_last_meal"]) form[name].value = meal[name];
+      const typed = readForm();
+      // the server uses my real reading from when the meal started, so these two are only placeholders
+      setTracking({ ...typed, glucose_at_meal: typed.glucose_at_meal || 100, started_at: meal.started_at, food: meal.food, from_log: true });
+    }
+
+    async function followMeal() {
+      let logProblem = "";
+      try { await checkFoodLog(); } catch (error) { logProblem = " " + error.message + "."; }
+      if (tracking && Date.now() - new Date(tracking.started_at) >= 120 * 60000) setTracking(null);
+      if (!tracking) {
+        if (shown.track) { await fillFromDexcom(); }
+        byId("mode").textContent += logProblem;
+        return;
+      }
+      const meal = tracking;
+      try {
+        const { food, from_log, ...body } = meal;
+        const response = await fetch("/me/track", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "check your numbers");
+        if (tracking !== meal) return;      // I pressed stop while waiting
+        const time = new Date(meal.started_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        byId("mode").textContent = "Following your " + time + " meal: " + (food ? food + ". " : "") + describe(meal) + logProblem;
+        byId("too-big").hidden = meal.carbs_g <= 180;
+        showTrack(result);
+      } catch (error) {
+        byId("mode").textContent = "Could not update this meal (" + error.message + "). Trying again in 5 minutes." + logProblem;
+      }
+    }
+
+    byId("track").addEventListener("click", async () => {
+      if (tracking) {
+        if (tracking.from_log) localStorage.setItem("skipped", skipped = tracking.started_at);
+        setTracking(null);
+        fillFromDexcom();
+        return;
+      }
+      if (!form.reportValidity()) return;
+      setTracking({ ...readForm(), started_at: new Date().toISOString() });
+      await followMeal();
+      if (byId("projection").getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+    });
+
     // ---- the two big numbers, the chart and the table ----
-    const USUAL_ERROR = { 0: 0, 30: 19, 60: 23, 90: 25, 120: 24 };   // average miss in past tests (MAE)
+    const USUAL_ERROR = { 0: 0, 30: 18, 60: 22, 90: 25, 120: 24 };   // average miss in past tests (MAE)
     const HIGH = 180, LOW = 70;
     const chart = byId("chart");
     let shown = { now: null, result: null };
@@ -290,10 +371,24 @@
 
     function show(now, result) {
       shown = { now: now, result: result };
+      byId("in-60-label").textContent = "In 60 minutes";
+      if (!result) { byId("in-60").textContent = "\u2013"; byId("in-60").className = "number"; byId("in-60-note").textContent = "mg/dL"; }
       fillNumber("now", now, "mg/dL");
       if (result) {
         const in60 = now + result.change_60;
         fillNumber("in-60", in60, "mg/dL, " + signed(Math.round(result.change_60)));
+      }
+      drawChart();
+    }
+
+    function showTrack(track) {
+      const now = track.readings[track.readings.length - 1].glucose;
+      const next = track.predictions.find((p) => p.minute >= 60) || track.predictions[0];
+      shown = { now: now, result: null, track: track };
+      fillNumber("now", now, "mg/dL, " + track.minutes_in + " min after eating");
+      if (next) {
+        byId("in-60-label").textContent = next.minute + " min after eating";
+        fillNumber("in-60", next.glucose, "mg/dL, in " + (next.minute - track.minutes_in) + " min");
       }
       drawChart();
     }
@@ -328,12 +423,16 @@
     }
 
     function drawChart() {
-      const { now, result } = shown;
+      const { now, result, track } = shown;
       const times = result ? [0, 30, 60, 90, 120] : now === null ? [] : [0];
-      const points = times.map((minute) => ({
+      const points = track ? [
+        ...track.readings.map((r) => ({ ...r, error: 0, real: true })),
+        ...track.predictions.map((p) => ({ ...p, error: 0 })),
+      ] : times.map((minute) => ({
         minute: minute,
         glucose: minute === 0 ? now : now + result["change_" + minute],
         error: USUAL_ERROR[minute],
+        real: minute === 0,
       }));
       const width = chart.clientWidth, height = chart.clientHeight;
       const left = 56, right = width - 24, bottomEdge = height - 72;
@@ -341,7 +440,7 @@
       const bottom = Math.min(50, ...points.map((p) => p.glucose - p.error - 8));
       const x = (minute) => left + minute / 120 * (right - left);
       const y = (glucose) => bottomEdge - (glucose - bottom) / (top - bottom) * (bottomEdge - 8);
-      const label = (p) => (p.minute === 0 ? "Now" : "In " + p.minute + " min");
+      const label = (p) => track ? p.minute + " min after eating" + (p.real ? "" : " (predicted)") : (p.minute === 0 ? "Now" : "In " + p.minute + " min");
 
       chart.replaceChildren();
       chart.setAttribute("viewBox", "0 0 " + width + " " + height);
@@ -349,19 +448,20 @@
       for (const limit of [LOW, HIGH]) add("text", { x: left - 16, y: y(limit) + 6, "text-anchor": "end" }, limit);
       for (const minute of [0, 30, 60, 90, 120]) {
         add("text", { x: x(minute), y: height - 8, "text-anchor": minute === 120 ? "end" : "middle", dx: minute === 120 ? 24 : 0 },
-          minute === 0 ? "Now" : minute === 120 ? "120 min" : minute);
+          minute === 0 ? (track ? "Start" : "Now") : minute === 120 ? "120 min" : minute);
       }
-      for (const p of points) {
+      for (const p of track ? points.filter((p, i) => i === 0 || !p.real) : points) {
         add("text", { x: x(p.minute), y: height - 36, "text-anchor": "middle", class: "value " + zone(p.glucose) }, Math.round(p.glucose));
       }
       chart.setAttribute("aria-label", "Glucose chart. " + points.map((p) => label(p) + ", " + Math.round(p.glucose) + zoneWords[zone(p.glucose)]).join(". "));
 
       const marker = add("line", { y1: 8, y2: bottomEdge, stroke: "var(--line)", visibility: "hidden" });
 
-      if (result) {
+      if (result || track) {
         // the same line drawn three times, each cut to its own zone, so its color always matches the glucose
         let path = "";
-        for (let minute = 0; minute <= 120; minute += 2) path += (minute ? "L" : "M") + x(minute) + " " + y(smooth(points, minute));
+        if (track) points.forEach((p, i) => { path += (i ? "L" : "M") + x(p.minute) + " " + y(p.glucose); });
+        else for (let minute = 0; minute <= 120; minute += 2) path += (minute ? "L" : "M") + x(minute) + " " + y(smooth(points, minute));
         const zones = { high: [0, y(HIGH)], range: [y(HIGH), y(LOW)], low: [y(LOW), height] };
         const colors = { high: "var(--high)", range: "var(--ink)", low: "var(--low)" };
         for (const name in zones) {
@@ -375,17 +475,17 @@
       for (const p of points) {
         const color = { high: "var(--high)", low: "var(--low)", "": "var(--ink)" }[zone(p.glucose)];
         if (p.error) add("line", { x1: x(p.minute), x2: x(p.minute), y1: y(p.glucose + p.error), y2: y(p.glucose - p.error), stroke: "var(--line)" });
-        add("circle", { cx: x(p.minute), cy: y(p.glucose), r: 6, stroke: color, "stroke-width": 2, fill: p.minute === 0 ? color : "var(--background)" });
+        add("circle", { cx: x(p.minute), cy: y(p.glucose), r: track && p.real ? 3 : 6, stroke: color, "stroke-width": 2, fill: p.real ? color : "var(--background)" });
       }
 
       // move over the chart (or tap it) to read the nearest time
       const readout = byId("readout");
-      const hint = result ? "Bars show the usual error. Real readings often land outside them." : "Enter a meal and press Predict to see the next two hours.";
+      const hint = track ? "Small dots are your Dexcom. Hollow dots are predictions, updated every 5 minutes. Guesses 10 minutes ahead miss by about 9, and 40 or more ahead by about 22." : result ? "Bars show the usual error. Real readings often land outside them." : "Enter a meal and press Predict to see the next two hours.";
       readout.textContent = hint;
       chart.onpointermove = (event) => {
-        if (!result) return;
+        if (!result && !track) return;
         const minute = (event.clientX - chart.getBoundingClientRect().left - left) / (right - left) * 120;
-        const p = points[Math.max(0, Math.min(4, Math.round(minute / 30)))];
+        const p = points.reduce((best, p) => (Math.abs(p.minute - minute) < Math.abs(best.minute - minute) ? p : best));
         marker.setAttribute("x1", x(p.minute));
         marker.setAttribute("x2", x(p.minute));
         marker.setAttribute("visibility", "visible");
@@ -404,9 +504,9 @@
         const row = rows.insertRow();
         row.insertCell().textContent = label(p);
         row.insertCell().textContent = Math.round(p.glucose) + " mg/dL" + zoneWords[zone(p.glucose)];
-        row.insertCell().textContent = p.minute === 0 ? "" : signed(Math.round(p.glucose - now));
+        row.insertCell().textContent = p.minute === 0 ? "" : signed(Math.round(p.glucose - points[0].glucose));
       }
-      byId("numbers").hidden = !result;
+      byId("numbers").hidden = !result && !track;
     }
 
     let drawnWidth = 0;
@@ -415,7 +515,10 @@
     }).observe(chart);
 
     if (isMyPage) {
-      fillFromDexcom();
+      setTracking(tracking);
+      fillFromDexcom().then(followMeal);
+      setInterval(followMeal, 5 * 60000);
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && tracking) followMeal(); });
     } else {
       const example = JSON.parse(byId("example").textContent);
       byId("mode").textContent = "Example: " + describe(example.meal);

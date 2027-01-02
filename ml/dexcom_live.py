@@ -17,8 +17,8 @@ def current_and_trend(readings):
     return now, now.value - before.value
 
 
-def read_dexcom():
-    # logs in with the details from .env (or Render's settings) and returns the last hour of readings
+def read_dexcom(minutes=60):
+    # logs in with the details from .env (or Render's settings) and returns the newest readings (last hour by default)
     username = os.environ.get("DEXCOM_USERNAME")
     password = os.environ.get("DEXCOM_PASSWORD")
     account_id = os.environ.get("DEXCOM_ACCOUNT_ID")  # optional, for when the email login is refused
@@ -26,7 +26,7 @@ def read_dexcom():
         dexcom = Dexcom(account_id=account_id, password=password)
     else:
         dexcom = Dexcom(username=username, password=password)
-    return dexcom.get_glucose_readings(minutes=60)
+    return dexcom.get_glucose_readings(minutes=minutes)
 
 
 def main():

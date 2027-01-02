@@ -9,3 +9,5 @@ sqlalchemy==2.1.10
 psycopg[binary]==3.3.11
 python-dotenv==1.2.5
 pydexcom==0.5.1
+requests==2.34.2
+tzdata==2026.6
