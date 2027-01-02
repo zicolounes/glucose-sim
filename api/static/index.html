@@ -19,6 +19,7 @@
 <body>
   <h1>Glucose Simulator</h1>
   <p><b>Awareness tool only. Not for insulin dosing or medical decisions.</b></p>
+  <p id="mode">Public demo: change any number and press Predict. <a href="/me">Owner sign-in</a></p>
 
   <form id="meal-form">
     <label>Carbs (g) <input name="carbs_g" type="number" value="50"></label><br>
@@ -48,13 +49,42 @@
 
   <script>
     const form = document.getElementById("meal-form");
+
+    // on my private page (/me), fill in my live Dexcom glucose, trend and the time
+    const isMyPage = window.location.pathname === "/me";
+    async function fillFromDexcom() {
+      const mode = document.getElementById("mode");
+      mode.textContent = "Getting your Dexcom reading...";
+      form.hour.value = new Date().getHours();
+      form.glucose_at_meal.value = "";
+      form.trend_30.value = "";
+      form.glucose_at_meal.required = true;
+      form.trend_30.required = true;
+      try {
+        const response = await fetch("/me/glucose");
+        const reading = await response.json();
+        if (!response.ok) throw new Error(reading.detail);
+        mode.textContent = "Dexcom reading from " + reading.minutes_ago + " min ago.";
+        if (reading.minutes_ago > 15) {
+          mode.textContent += " That is too old to use, so type in your glucose and trend.";
+          return;
+        }
+        form.glucose_at_meal.value = reading.glucose;
+        if (reading.trend_30 === null) mode.textContent += " No trend available, so type it in.";
+        else form.trend_30.value = reading.trend_30;
+      } catch (error) {
+        mode.textContent = "No Dexcom reading (" + error.message + "). Type in your glucose and trend.";
+      }
+    }
+    if (isMyPage) fillFromDexcom();
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(form));
       for (const key in data) data[key] = Number(data[key]);
       data.workout_after = form.workout_after.checked;
 
-      const response = await fetch("/predict", {
+      const response = await fetch(isMyPage ? "/me/predict" : "/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),

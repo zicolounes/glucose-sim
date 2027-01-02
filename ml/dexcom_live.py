@@ -1,8 +1,10 @@
-# Shows my current Dexcom glucose and 30-minute trend. Runs on my computer only.
+# Gets my current Dexcom glucose and 30-minute trend. The private page (/me) in api/main.py uses it too.
 # Run with: python -m ml.dexcom_live
 import os
 from datetime import timedelta
 from dotenv import load_dotenv
+from pydexcom import Dexcom
+from pydexcom.errors import DexcomError
 
 
 def current_and_trend(readings):
@@ -15,25 +17,26 @@ def current_and_trend(readings):
     return now, now.value - before.value
 
 
-def main():
-    # imported here because only this function needs it (GitHub's tests don't install pydexcom)
-    from pydexcom import Dexcom
-    from pydexcom.errors import DexcomError
-
-    load_dotenv()
+def read_dexcom():
+    # logs in with the details from .env (or Render's settings) and returns the last hour of readings
     username = os.environ.get("DEXCOM_USERNAME")
     password = os.environ.get("DEXCOM_PASSWORD")
     account_id = os.environ.get("DEXCOM_ACCOUNT_ID")  # optional, for when the email login is refused
-    if not username or not password:
+    if account_id:
+        dexcom = Dexcom(account_id=account_id, password=password)
+    else:
+        dexcom = Dexcom(username=username, password=password)
+    return dexcom.get_glucose_readings(minutes=60)
+
+
+def main():
+    load_dotenv()
+    if not os.environ.get("DEXCOM_USERNAME") or not os.environ.get("DEXCOM_PASSWORD"):
         print("Add DEXCOM_USERNAME and DEXCOM_PASSWORD to the .env file first.")
         return
 
     try:
-        if account_id:
-            dexcom = Dexcom(account_id=account_id, password=password)
-        else:
-            dexcom = Dexcom(username=username, password=password)
-        readings = dexcom.get_glucose_readings(minutes=60)
+        readings = read_dexcom()
     except DexcomError as error:
         print("Dexcom said no:", error)
         return
