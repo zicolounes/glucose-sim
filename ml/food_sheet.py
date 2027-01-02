@@ -17,6 +17,33 @@ def read_food_log():
     return clean_food_log(answer["rows"])
 
 
+def read_workouts():
+    # the Workouts tab, which my gym tracker fills in. None if it isn't linked yet
+    url, key = os.environ.get("SHEET_URL"), os.environ.get("SHEET_KEY")
+    if not url or not key:
+        return None
+    response = requests.post(url, json={"key": key, "want": "workouts"}, timeout=20)
+    response.raise_for_status()
+    rows = response.json().get("workouts")
+    return clean_workouts(rows) if rows else None
+
+
+def clean_workouts(rows):
+    # rows as the sheet shows them: Date, Start, End, Type, ID. Same columns as app_workouts.csv
+    workouts = []
+    for date, start, end, kind, _ in rows:
+        start = pd.to_datetime(f"{date} {start}", format="%Y-%m-%d %I:%M %p", errors="coerce")
+        end = pd.to_datetime(f"{date} {end}", format="%Y-%m-%d %I:%M %p", errors="coerce")
+        if pd.isna(start) or pd.isna(end):      # the header or a blank row
+            continue
+        if end < start:      # finished after midnight
+            end = end + pd.Timedelta(days=1)
+        # under 5 minutes is a mistake, and over 4 hours means I forgot to tap Finish
+        if pd.Timedelta(minutes=5) <= end - start <= pd.Timedelta(hours=4):
+            workouts.append({"start": start, "end": end, "type": "lifted"})
+    return pd.DataFrame(workouts, columns=["start", "end", "type"])
+
+
 def clean_food_log(rows):
     # rows as the sheet shows them: Date, Calories, Protein, Carbs, Fat, Time, Food
     foods = []

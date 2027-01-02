@@ -4,7 +4,7 @@ import joblib
 import pandas as pd
 import pytest
 import ml.nightly as nightly
-from ml.load import load_dexcom, load_meals
+from ml.load import load_app_workouts, load_dexcom, load_meals
 
 
 class FakeModel:
@@ -61,3 +61,13 @@ def test_new_model_must_win(tmp_path, monkeypatch, old_guess, kept):
     nightly.try_new_models(table, table.rename(columns={"eaten_utc": "time_utc"}), tmp_path)
     assert joblib.load(tmp_path / "glucose_model.joblib").meals == (40 if kept else 0)
     assert "0 of 30" in nightly.try_new_models(table, table.rename(columns={"eaten_utc": "time_utc"}), tmp_path)[0]      # no second try on the same meals
+
+
+def test_the_same_workout_is_not_added_twice(tmp_path):
+    (tmp_path / "typed.csv").write_text("start,end,type\n2026-03-01 16:00,2026-03-01 17:00,lifted\n")
+    (tmp_path / "sheet.csv").write_text("start,end,type\n2026-03-01 16:25:00,2026-03-01 17:02:00,lifted\n2026-03-02 16:30:00,2026-03-02 17:45:00,lifted\n")
+    nightly.combine_workouts(tmp_path / "typed.csv", tmp_path / "sheet.csv", tmp_path / "all.csv")
+    workouts = load_app_workouts(tmp_path / "all.csv")
+    assert workouts["end"].tolist() == [pd.Timestamp("2026-03-01 17:00", tz="America/New_York"), pd.Timestamp("2026-03-02 17:45", tz="America/New_York")]
+    nightly.combine_workouts(tmp_path / "typed.csv", tmp_path / "missing.csv", tmp_path / "all.csv")
+    assert len(load_app_workouts(tmp_path / "all.csv")) == 1

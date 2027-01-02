@@ -42,3 +42,23 @@ def test_sheet_needs_settings_and_the_right_key(monkeypatch):
     monkeypatch.setattr(food_sheet.requests, "post", lambda *a, **k: refused)
     with pytest.raises(ValueError):
         food_sheet.read_food_log()
+
+
+def test_workouts_are_cleaned():
+    workouts = food_sheet.clean_workouts([
+        ["Date", "Start", "End", "Type", "ID"],
+        ["2026-03-02", "4:30 PM", "5:45 PM", "Push", "a"],
+        ["2026-03-02", "11:30 PM", "12:40 AM", "Pull", "b"],      # ends after midnight
+        ["2026-03-03", "1:00 PM", "9:00 PM", "Legs", "c"],        # forgot to tap Finish
+        ["2026-03-04", "1:00 PM", "1:01 PM", "Oops", "d"],
+    ])
+    assert list(workouts["end"]) == [pd.Timestamp("2026-03-02 17:45"), pd.Timestamp("2026-03-03 00:40")]
+
+
+def test_old_sheet_script_counts_as_no_workouts(monkeypatch):
+    # before I update the script, it answers every question with the food log
+    monkeypatch.setenv("SHEET_URL", "https://example.test")
+    monkeypatch.setenv("SHEET_KEY", "made-up")
+    old = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"rows": ROWS})
+    monkeypatch.setattr(food_sheet.requests, "post", lambda *a, **k: old)
+    assert food_sheet.read_workouts() is None

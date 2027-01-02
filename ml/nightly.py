@@ -9,7 +9,7 @@ import joblib
 import pandas as pd
 from dotenv import load_dotenv
 from ml.dexcom_live import read_dexcom
-from ml.food_sheet import read_food_log
+from ml.food_sheet import read_food_log, read_workouts
 from ml.load import build_table, build_drift_table
 from ml.model import FoodGlucoseModel
 
@@ -58,6 +58,19 @@ def combine_meals(chat_path, food_log_path, out_path):
     for column in ["eaten_at", "message_time"]:
         meals[column] = meals[column].dt.strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
     meals.to_csv(out_path, index=False)
+
+
+def combine_workouts(typed_path, sheet_path, out_path):
+    # workouts I typed in before, plus the ones from my gym tracker that don't overlap them (those are the same workout)
+    typed = pd.read_csv(typed_path)
+    if sheet_path.exists():
+        sheet = pd.read_csv(sheet_path)
+        starts, ends = pd.to_datetime(typed["start"]), pd.to_datetime(typed["end"])
+        new = [not ((starts < pd.Timestamp(w.end)) & (ends > pd.Timestamp(w.start))).any() for w in sheet.itertuples()]
+        typed = pd.concat([typed, sheet[new]], ignore_index=True)
+    for column in ["start", "end"]:
+        typed[column] = pd.to_datetime(typed[column], format="mixed").dt.strftime("%Y-%m-%d %H:%M")
+    typed.to_csv(out_path, index=False)
 
 
 def try_new_models(table, drift, folder):
@@ -122,9 +135,19 @@ def main():
     except Exception as error:
         notes.append(f"sheet failed ({type(error).__name__})")
     try:
+        workouts = read_workouts()
+        if workouts is None:
+            notes.append("no Workouts tab yet")
+        else:
+            workouts.to_csv(AUTO / "workouts.csv", index=False)
+            notes.append(f"{len(workouts)} workouts in sheet")
+    except Exception as error:
+        notes.append(f"workouts failed ({type(error).__name__})")
+    try:
         combine_glucose("data/raw/dexcom.csv", AUTO / "dexcom_saved.csv", AUTO / "dexcom_all.csv")
         combine_meals("data/raw/meals_claude.csv", AUTO / "food_log.csv", AUTO / "meals_all.csv")
-        table = build_table("data/glucosedata1229.csv", AUTO / "meals_all.csv", "data/raw/meals_chatgpt.csv", "data/raw/gym_checkins.csv", "data/raw/gym_days_chatgpt.csv", AUTO / "dexcom_all.csv", "data/raw/app_workouts.csv")
+        combine_workouts("data/raw/app_workouts.csv", AUTO / "workouts.csv", AUTO / "workouts_all.csv")
+        table = build_table("data/glucosedata1229.csv", AUTO / "meals_all.csv", "data/raw/meals_chatgpt.csv", "data/raw/gym_checkins.csv", "data/raw/gym_days_chatgpt.csv", AUTO / "dexcom_all.csv", AUTO / "workouts_all.csv")
         drift = build_drift_table("data/glucosedata1229.csv", AUTO / "dexcom_all.csv")
         notes += [f"{len(table)} usable meals"] + try_new_models(table, drift, models)
     except Exception as error:
