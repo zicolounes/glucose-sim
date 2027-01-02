@@ -65,12 +65,15 @@
     summary { cursor: pointer; padding: 12px 0; width: fit-content; }
 
     form h2 { margin-bottom: 16px; }
-    fieldset { border: 0; padding: 0; margin-bottom: 24px; }
+    .groups { display: grid; gap: 24px; }
+    fieldset { border: 0; padding: 0; min-width: 0; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: 16px; }
     legend { font-weight: 500; padding: 0; margin-bottom: 8px; }
-    label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; }
+    .fields label { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+    .action label { display: flex; align-items: center; gap: 16px; min-height: 48px; margin-bottom: 8px; }
     input { font: inherit; color: inherit; }
-    input[type="number"] { flex: none; width: 6rem; height: 3rem; padding: 0 8px; text-align: right; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
-    input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent); }
+    input[type="number"] { width: 100%; height: 3rem; padding: 0 8px 0 16px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+    input[type="checkbox"] { flex: none; width: 24px; height: 24px; accent-color: var(--accent); }
     button { font: inherit; font-weight: 500; width: 100%; height: 48px; color: #fff; background: var(--accent); border: 0; border-radius: 4px; cursor: pointer; }
     button:hover { background: var(--accent-dark); }
     #problem { margin-top: 8px; min-height: 24px; }
@@ -89,9 +92,17 @@
 
     @media (min-width: 960px) {
       .page { padding: 48px 48px 96px; }
-      .tool { grid-template-columns: 1fr 320px; column-gap: 96px; margin-top: 56px; }
-      .reading { grid-template-columns: 224px 1fr; }
-      #chart { height: 400px; }
+      .tool { margin-top: 48px; }
+      /* numbers on the left, chart on the right, meal form in a strip below */
+      #projection { display: grid; grid-template: "mode chart" auto "reading chart" 1fr ". readout" auto ". numbers" auto / 224px 1fr; column-gap: 64px; }
+      #mode { grid-area: mode; }
+      .reading { grid-area: reading; grid-template-columns: 1fr; align-content: start; }
+      #chart { grid-area: chart; height: 360px; margin-top: 0; }
+      #readout { grid-area: readout; }
+      #numbers { grid-area: numbers; }
+      .groups { grid-template-columns: 3fr 3fr 2fr 208px; gap: 40px; }
+      .fields label { min-height: 6.5rem; }  /* room for two-line labels, so every box lines up */
+      .action { display: flex; flex-direction: column; justify-content: space-between; }
       #readout { min-height: 24px; }
       .about { grid-template-columns: 1fr 320px; column-gap: 96px; margin-top: 96px; }
       .about section:first-child { grid-row: span 2; }
@@ -136,25 +147,35 @@
 
         <form id="meal-form">
           <h2>Enter a meal</h2>
-          <fieldset>
-            <legend>The meal</legend>
-            <label>Carbs (g) <input name="carbs_g" type="number" value="50" required></label>
-            <label>Protein (g) <input name="protein_g" type="number" value="20" required></label>
-            <label>Fat (g) <input name="fat_g" type="number" value="10" required></label>
-          </fieldset>
-          <fieldset>
-            <legend>Right now</legend>
-            <label>Glucose (mg/dL) <input name="glucose_at_meal" type="number" value="100" required></label>
-            <label>Change in last 30 min <input name="trend_30" type="number" value="0" required></label>
-            <label>Hour of day (0-23) <input name="hour" type="number" value="12" required></label>
-          </fieldset>
-          <fieldset>
-            <legend>Before and after</legend>
-            <label>Minutes since last meal <input name="mins_since_last_meal" type="number" value="360" required></label>
-            <label>Minutes since last workout <input name="mins_since_workout" type="number" value="360" required></label>
-            <label>Workout after this meal <input name="workout_after" type="checkbox"></label>
-          </fieldset>
-          <button type="submit">Predict</button>
+          <div class="groups">
+            <fieldset>
+              <legend>The meal</legend>
+              <div class="fields">
+                <label>Carbs (g) <input name="carbs_g" type="number" value="50" required></label>
+                <label>Protein (g) <input name="protein_g" type="number" value="20" required></label>
+                <label>Fat (g) <input name="fat_g" type="number" value="10" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Right now</legend>
+              <div class="fields">
+                <label>Glucose (mg/dL) <input name="glucose_at_meal" type="number" value="100" required></label>
+                <label>30 min change <input name="trend_30" type="number" value="0" required></label>
+                <label>Hour (0&#8209;23) <input name="hour" type="number" value="12" required></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Minutes since last</legend>
+              <div class="fields">
+                <label>Meal <input name="mins_since_last_meal" type="number" value="360" required></label>
+                <label>Workout <input name="mins_since_workout" type="number" value="360" required></label>
+              </div>
+            </fieldset>
+            <div class="action">
+              <label><input name="workout_after" type="checkbox"> Workout after this meal</label>
+              <button type="submit">Predict</button>
+            </div>
+          </div>
           <p id="problem" role="alert"></p>
         </form>
       </div>
