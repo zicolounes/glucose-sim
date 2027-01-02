@@ -23,12 +23,17 @@ def main():
     load_dotenv()
     username = os.environ.get("DEXCOM_USERNAME")
     password = os.environ.get("DEXCOM_PASSWORD")
+    account_id = os.environ.get("DEXCOM_ACCOUNT_ID")  # optional, for when the email login is refused
     if not username or not password:
         print("Add DEXCOM_USERNAME and DEXCOM_PASSWORD to the .env file first.")
         return
 
     try:
-        readings = Dexcom(username=username, password=password).get_glucose_readings(minutes=60)
+        if account_id:
+            dexcom = Dexcom(account_id=account_id, password=password)
+        else:
+            dexcom = Dexcom(username=username, password=password)
+        readings = dexcom.get_glucose_readings(minutes=60)
     except DexcomError as error:
         print("Dexcom said no:", error)
         return
