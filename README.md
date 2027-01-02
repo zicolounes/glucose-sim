@@ -55,7 +55,14 @@ The raw data is personal and is **not** in this repo. Cleaning steps included re
 
 ## Model results
 
-Coming soon. I'm improving the model and re-testing it on more recent data before publishing numbers.
+| Method | Average miss at 60 minutes |
+|---|---|
+| Guessing my average change | 33 mg/dL |
+| This model | 23 mg/dL |
+
+Tested on 235 meals with time-ordered splits, so the model is always scored on meals that come after the ones it learned from. A few meal times were corrected using the glucose curve, which makes the score look slightly better than it would otherwise.
+
+**Known limit:** it underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 43.
 
 ## Run it locally
 
