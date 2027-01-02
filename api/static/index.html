@@ -151,24 +151,24 @@
             <fieldset>
               <legend>The meal</legend>
               <div class="fields">
-                <label>Carbs (g) <input name="carbs_g" type="number" value="50" required></label>
-                <label>Protein (g) <input name="protein_g" type="number" value="20" required></label>
-                <label>Fat (g) <input name="fat_g" type="number" value="10" required></label>
+                <label>Carbs (g) <input name="carbs_g" type="number" value="50" min="0" required></label>
+                <label>Protein (g) <input name="protein_g" type="number" value="20" min="0" required></label>
+                <label>Fat (g) <input name="fat_g" type="number" value="10" min="0" required></label>
               </div>
             </fieldset>
             <fieldset>
               <legend>Right now</legend>
               <div class="fields">
-                <label>Glucose (mg/dL) <input name="glucose_at_meal" type="number" value="100" required></label>
+                <label>Glucose (mg/dL) <input name="glucose_at_meal" type="number" value="100" min="39" max="401" required></label>
                 <label>30 min change <input name="trend_30" type="number" value="0" required></label>
-                <label>Hour (0&#8209;23) <input name="hour" type="number" value="12" required></label>
+                <label>Hour (0&#8209;23) <input name="hour" type="number" value="12" min="0" max="23" required></label>
               </div>
             </fieldset>
             <fieldset>
               <legend>Minutes since last</legend>
               <div class="fields">
-                <label>Meal <input name="mins_since_last_meal" type="number" value="360" required></label>
-                <label>Workout <input name="mins_since_workout" type="number" value="360" required></label>
+                <label>Meal <input name="mins_since_last_meal" type="number" value="360" min="0" required></label>
+                <label>Workout <input name="mins_since_workout" type="number" value="360" min="0" required></label>
               </div>
             </fieldset>
             <div class="action">

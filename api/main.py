@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import pandas as pd
 import joblib
 from sqlalchemy.orm import Session
@@ -20,15 +20,15 @@ other_models = {minutes: joblib.load(f"models/glucose_model_{minutes}.joblib") f
 
 
 class Meal(BaseModel):
-    carbs_g: float
-    protein_g: float
-    fat_g: float
-    trend_30: float
+    carbs_g: float = Field(ge=0)   # ge = greater than or equal to, le = less than or equal to
+    protein_g: float = Field(ge=0)
+    fat_g: float = Field(ge=0)
+    trend_30: float                # can be negative: that means glucose is falling
     workout_after: bool
-    mins_since_workout: float
-    glucose_at_meal: float
-    hour: int
-    mins_since_last_meal: float
+    mins_since_workout: float = Field(ge=0)
+    glucose_at_meal: float = Field(ge=39, le=401)   # what a Dexcom can report (39 = low, 401 = high)
+    hour: int = Field(ge=0, le=23)
+    mins_since_last_meal: float = Field(ge=0)
 
 @app.get("/health")
 def health():
