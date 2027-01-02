@@ -27,7 +27,7 @@ Browser ◀────────── {"change_60": 54.1} ──────
 ```
 
 - **API:** FastAPI with Pydantic validation; bad input gets a 422 error.
-- **Model:** scikit-learn, in two parts. A drift model learns from every glucose reading where my glucose usually goes next, then a meal correction (average of Ridge regression and trees) adds what the drift model missed. Trained once and saved with joblib.
+- **Model:** scikit-learn, in two parts. A drift model learns from every glucose reading where my glucose usually goes next, then a food effect (average of Ridge regression and trees) adds the rise from eating. No food means no food effect, and more food never lowers the prediction. Trained once and saved with joblib.
 - **Database:** Postgres hosted on Neon, accessed through SQLAlchemy's ORM. Every prediction is saved with a timestamp.
 - **Container:** Docker image with only the runtime dependencies (`requirements-api.txt`).
 - **CI:** GitHub Actions runs the test suite on every push.
@@ -58,11 +58,11 @@ The raw data is personal and is **not** in this repo. Cleaning steps included re
 | Method | Average miss at 60 minutes |
 |---|---|
 | Guessing my average change | 33 mg/dL |
-| This model | 23 mg/dL |
+| This model | 22 mg/dL |
 
 Tested on 235 meals with time-ordered splits, so the model is always scored on meals that come after the ones it learned from. A few meal times were corrected using the glucose curve, which makes the score look slightly better than it would otherwise.
 
-**Known limit:** it underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 43.
+**Known limit:** it underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 46.
 
 ## Run it locally
 
