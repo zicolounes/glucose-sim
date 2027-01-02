@@ -1,103 +1,287 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Glucose Simulator</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Predicts glucose in the two hours after a meal, using a model trained on one person's own sensor data.">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="/static/fonts/Switzer-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // /me is my private page. It uses this same file, and the CSS below hides the parts it doesn't need
+    const isMyPage = window.location.pathname === "/me";
+    if (isMyPage) document.documentElement.classList.add("my-page");
+  </script>
   <style>
-    #projection { max-width: 640px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #191919; }
-    #projection h2 { font-size: 18px; margin-bottom: 4px; }
-    #projection p { font-size: 13px; color: #666666; margin: 4px 0; }
-    #chart { width: 100%; height: auto; display: block; }
-    #chart text { font-size: 13px; fill: #666666; }
-    #chart .value { font-weight: 600; fill: #191919; }
-    @media (max-width: 520px) { #chart text { font-size: 22px; } }
-    #projection table { font-size: 14px; border-collapse: collapse; margin-top: 8px; }
-    #projection th, #projection td { text-align: left; padding: 4px 16px 4px 0; border-bottom: 1px solid #e7e7e7; }
+    @font-face { font-family: Sentient; font-weight: 400; font-display: swap; src: url("/static/fonts/Sentient-Regular.woff2") format("woff2"); }
+    @font-face { font-family: Switzer; font-weight: 400; font-display: swap; src: url("/static/fonts/Switzer-Regular.woff2") format("woff2"); }
+    @font-face { font-family: Switzer; font-weight: 500; font-display: swap; src: url("/static/fonts/Switzer-Medium.woff2") format("woff2"); }
+
+    :root {
+      --background: #f7f9f9;
+      --ink: #171a1c;
+      --grey: #566066;
+      --line: #6f7a7f;
+      --accent: #0b5c66;    /* only for things you can press */
+      --accent-dark: #084852;
+      --in-range: #e3eae8;  /* glucose 70 to 180 */
+      --high: #9a5700;      /* glucose above 180 */
+      --low: #b3261e;       /* glucose below 70 */
+    }
+
+    /* three text sizes: 1rem, 1.5rem and 4rem (16, 24 and 64 px). Two weights: 400 and 500. Spacing in steps of 8 */
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--background); color: var(--ink); font: 400 1rem/1.5 Switzer, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+    h1, h2 { font: 400 1.5rem/1.333 Sentient, Georgia, serif; font-variant-numeric: tabular-nums; }
+    .page { max-width: 1168px; margin: 0 auto; padding: 24px 24px 64px; }
+    .public-only { display: block; }
+    .my-page .public-only { display: none !important; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    a, summary { color: var(--accent); }
+    a { text-underline-offset: 4px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+    .safety { font-weight: 500; margin-top: 8px; }
+    .intro { max-width: 60ch; margin-top: 16px; }
+
+    .tool { display: grid; gap: 48px; margin-top: 40px; }
+    .tool > * { min-width: 0; }
+    #mode { color: var(--grey); }
+
+    .reading { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 16px; margin-top: 24px; }
+    .reading dt { font-weight: 500; }
+    .reading dd { color: var(--grey); }
+    .reading .number { color: var(--ink); font-size: 4rem; line-height: 1.125; letter-spacing: -0.02em; margin-left: -3px; }
+    .reading .number.high, #chart .high { color: var(--high); fill: var(--high); }
+    .reading .number.low, #chart .low { color: var(--low); fill: var(--low); }
+
+    #chart { display: block; width: 100%; height: 320px; margin-top: 24px; touch-action: pan-y; }
+    #chart text { font-size: 1rem; fill: var(--grey); }
+    #chart .value { font-weight: 500; fill: var(--ink); }
+    #chart .value.high { fill: var(--high); }
+    #chart .value.low { fill: var(--low); }
+    #readout { color: var(--grey); margin-top: 8px; min-height: 48px; }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; padding: 12px 0; width: fit-content; }
+
+    form h2 { margin-bottom: 16px; }
+    fieldset { border: 0; padding: 0; margin-bottom: 24px; }
+    legend { font-weight: 500; padding: 0; margin-bottom: 8px; }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; }
+    input { font: inherit; color: inherit; }
+    input[type="number"] { flex: none; width: 6rem; height: 3rem; padding: 0 8px; text-align: right; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+    input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--accent); }
+    button { font: inherit; font-weight: 500; width: 100%; height: 48px; color: #fff; background: var(--accent); border: 0; border-radius: 4px; cursor: pointer; }
+    button:hover { background: var(--accent-dark); }
+    #problem { margin-top: 8px; min-height: 24px; }
+
+    table { border-collapse: collapse; text-align: left; }
+    caption { text-align: left; color: var(--grey); padding-bottom: 8px; }
+    th { font-weight: 500; }
+    th, td { padding: 8px 24px 8px 0; border-bottom: 1px solid var(--in-range); vertical-align: top; }
+    th:last-child, td:last-child { text-align: right; padding-right: 0; }
+
+    .about { display: grid; gap: 48px; margin-top: 64px; }
+    .about h2 { margin-bottom: 16px; }
+    .about p { max-width: 60ch; }
+    .about a, footer a { display: inline-block; padding: 10px 0; }
+    footer { margin-top: 48px; }
+
+    @media (min-width: 960px) {
+      .page { padding: 48px 48px 96px; }
+      .tool { grid-template-columns: 1fr 320px; column-gap: 96px; margin-top: 56px; }
+      .reading { grid-template-columns: 224px 1fr; }
+      #chart { height: 400px; }
+      #readout { min-height: 24px; }
+      .about { grid-template-columns: 1fr 320px; column-gap: 96px; margin-top: 96px; }
+      .about section:first-child { grid-row: span 2; }
+    }
   </style>
 </head>
 <body>
-  <h1>Glucose Simulator</h1>
-  <p><b>Awareness tool only. Not for insulin dosing or medical decisions.</b></p>
-  <p id="mode">Public demo: change any number and press Predict. <a href="/me">Owner sign-in</a></p>
+  <div class="page">
+    <header>
+      <h1>Glucose Simulator</h1>
+      <p class="safety">Awareness tool only. Not for insulin dosing or medical decisions.</p>
+      <p class="intro public-only">Predicts how my glucose will change in the two hours after a meal, using a model trained on my own sensor data.</p>
+    </header>
 
-  <form id="meal-form">
-    <label>Carbs (g) <input name="carbs_g" type="number" value="50"></label><br>
-    <label>Protein (g) <input name="protein_g" type="number" value="20"></label><br>
-    <label>Fat (g) <input name="fat_g" type="number" value="10"></label><br>
-    <label>Glucose now (mg/dL) <input name="glucose_at_meal" type="number" value="100"></label><br>
-    <label>Trend last 30 min (mg/dL) <input name="trend_30" type="number" value="0"></label><br>
-    <label>Hour of day (0-23) <input name="hour" type="number" value="12"></label><br>
-    <label>Minutes since last meal <input name="mins_since_last_meal" type="number" value="360"></label><br>
-    <label>Minutes since last workout <input name="mins_since_workout" type="number" value="360"></label><br>
-    <label>Workout after this meal <input name="workout_after" type="checkbox"></label><br>
-    <button type="submit">Predict</button>
-  </form>
+    <main>
+      <div class="tool">
+        <section id="projection" aria-label="Prediction">
+          <p id="mode"></p>
+          <dl class="reading">
+            <div>
+              <dt>Now</dt>
+              <dd class="number" id="now">&ndash;</dd>
+              <dd id="now-note">mg/dL</dd>
+            </div>
+            <div>
+              <dt>In 60 minutes</dt>
+              <dd class="number" id="in-60">&ndash;</dd>
+              <dd id="in-60-note">mg/dL</dd>
+            </div>
+          </dl>
+          <p id="result" class="visually-hidden" role="status"></p>
+          <svg id="chart" role="img" aria-label="Predicted glucose for the next 2 hours. "></svg>
+          <p id="readout"></p>
+          <details id="numbers">
+            <summary>Show the numbers</summary>
+            <table>
+              <thead><tr><th scope="col">Time</th><th scope="col">Glucose</th><th scope="col">Change</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </details>
+        </section>
 
-  <h2 id="result"></h2>
+        <form id="meal-form">
+          <h2>Enter a meal</h2>
+          <fieldset>
+            <legend>The meal</legend>
+            <label>Carbs (g) <input name="carbs_g" type="number" value="50" required></label>
+            <label>Protein (g) <input name="protein_g" type="number" value="20" required></label>
+            <label>Fat (g) <input name="fat_g" type="number" value="10" required></label>
+          </fieldset>
+          <fieldset>
+            <legend>Right now</legend>
+            <label>Glucose (mg/dL) <input name="glucose_at_meal" type="number" value="100" required></label>
+            <label>Change in last 30 min <input name="trend_30" type="number" value="0" required></label>
+            <label>Hour of day (0-23) <input name="hour" type="number" value="12" required></label>
+          </fieldset>
+          <fieldset>
+            <legend>Before and after</legend>
+            <label>Minutes since last meal <input name="mins_since_last_meal" type="number" value="360" required></label>
+            <label>Minutes since last workout <input name="mins_since_workout" type="number" value="360" required></label>
+            <label>Workout after this meal <input name="workout_after" type="checkbox"></label>
+          </fieldset>
+          <button type="submit">Predict</button>
+          <p id="problem" role="alert"></p>
+        </form>
+      </div>
 
-  <section id="projection" hidden>
-    <h2>Projected sugar levels for the next 2 hours</h2>
-    <p id="readout"></p>
-    <svg id="chart" viewBox="0 0 640 320" role="img" aria-label="Projected glucose for the next 2 hours. The same numbers are in the table below."></svg>
-    <p>Minutes from now, in mg/dL. Large dots are the predictions. Small dots just join them smoothly. Dashed lines mark 70 and 180 mg/dL. The shaded area is the usual error in past tests (about 20 to 24 mg/dL); real readings often land outside it.</p>
-    <table>
-      <thead><tr><th>Time</th><th>Projected</th><th>Change</th></tr></thead>
-      <tbody id="rows"></tbody>
-    </table>
-  </section>
+      <div class="about public-only">
+        <section>
+          <h2>How well it works</h2>
+          <table>
+            <caption>Tested in date order on my own logged meals, so it never saw the future.</caption>
+            <thead><tr><th scope="col">Method</th><th scope="col">Average miss at 60 min</th></tr></thead>
+            <tbody>
+              <tr><td>Guessing my average change</td><td>33 mg/dL</td></tr>
+              <tr><td>This model</td><td>23 mg/dL</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <section>
+          <h2>Where it falls short</h2>
+          <p>It underestimates big spikes. Meals that really raised my glucose by about 108 mg/dL were predicted at about 43.</p>
+        </section>
+        <section>
+          <h2>How it was built</h2>
+          <p>Python, scikit-learn, FastAPI and Postgres, running in Docker, with tests on every push.</p>
+          <p><a href="https://github.com/zicolounes/glucose-sim">Read the code on GitHub</a></p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="public-only"><a href="/me">Owner sign-in</a></footer>
+  </div>
+
+  <!-- the prediction shown before anyone presses Predict. tests/test_page.py checks it still matches the model -->
+  <script type="application/json" id="example">
+    {
+      "meal": {"carbs_g": 50, "protein_g": 20, "fat_g": 10, "trend_30": 0, "workout_after": false, "mins_since_workout": 360, "glucose_at_meal": 100, "hour": 12, "mins_since_last_meal": 360},
+      "result": {"change_30": 39.47, "change_60": 55.81, "change_90": 41.65, "change_120": 27.36}
+    }
+  </script>
 
   <script>
     const form = document.getElementById("meal-form");
+    const byId = (id) => document.getElementById(id);
 
     // on my private page (/me), fill in my live Dexcom glucose, trend and the time
-    const isMyPage = window.location.pathname === "/me";
     async function fillFromDexcom() {
-      const mode = document.getElementById("mode");
+      const mode = byId("mode");
       mode.textContent = "Getting your Dexcom reading...";
       form.hour.value = new Date().getHours();
       form.glucose_at_meal.value = "";
       form.trend_30.value = "";
-      form.glucose_at_meal.required = true;
-      form.trend_30.required = true;
       try {
         const response = await fetch("/me/glucose");
         const reading = await response.json();
         if (!response.ok) throw new Error(reading.detail);
         mode.textContent = "Dexcom reading from " + reading.minutes_ago + " min ago.";
         if (reading.minutes_ago > 15) {
-          mode.textContent += " That is too old to use, so type in your glucose and trend.";
+          mode.textContent += " That is too old to use, so type in your glucose and change.";
           return;
         }
         form.glucose_at_meal.value = reading.glucose;
-        if (reading.trend_30 === null) mode.textContent += " No trend available, so type it in.";
+        if (reading.trend_30 === null) mode.textContent += " No change available, so type it in.";
         else form.trend_30.value = reading.trend_30;
+        show(reading.glucose, null);
       } catch (error) {
-        mode.textContent = "No Dexcom reading (" + error.message + "). Type in your glucose and trend.";
+        mode.textContent = "No Dexcom reading (" + error.message + "). Type in your glucose and change.";
       }
     }
-    if (isMyPage) fillFromDexcom();
+
+    const describe = (meal) => meal.carbs_g + "\u00a0g carbs, " + meal.protein_g + "\u00a0g protein, " + meal.fat_g + "\u00a0g\u00a0fat.";
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const button = form.querySelector("button");
+      if (button.getAttribute("aria-busy") === "true") return;
       const data = Object.fromEntries(new FormData(form));
       for (const key in data) data[key] = Number(data[key]);
       data.workout_after = form.workout_after.checked;
 
-      const response = await fetch(isMyPage ? "/me/predict" : "/predict", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const result = await response.json();
-      document.getElementById("result").textContent =
-        "Predicted change in 60 min: " + result.change_60.toFixed(0) + " mg/dL";
-      drawProjection(data.glucose_at_meal, result);
+      button.setAttribute("aria-busy", "true");
+      button.textContent = "Predicting...";
+      byId("problem").textContent = "";
+      try {
+        const response = await fetch(isMyPage ? "/me/predict" : "/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        });
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!isMyPage) byId("mode").textContent = "Your meal: " + describe(data);
+        show(data.glucose_at_meal, result);
+        byId("result").textContent = "Predicted glucose in 60 minutes: " + byId("in-60").textContent
+          + " mg/dL, " + byId("in-60-note").textContent.replace("mg/dL, ", "") + ".";
+        // on a phone the prediction is above the form, so go back to the top (this keeps the safety line in view too)
+        if (byId("projection").getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+      } catch (error) {
+        byId("problem").textContent = "No prediction came back. Check your numbers and connection, then press Predict again.";
+      }
+      button.removeAttribute("aria-busy");
+      button.textContent = "Predict";
     });
 
-    // ---- CGM-style chart ----
-    const USUAL_ERROR = { 0: 0, 30: 20, 60: 24, 90: 24, 120: 24 };   // average miss in past tests (MAE)
-    const chart = document.getElementById("chart");
+    // ---- the two big numbers, the chart and the table ----
+    const USUAL_ERROR = { 0: 0, 30: 19, 60: 23, 90: 25, 120: 24 };   // average miss in past tests (MAE)
+    const HIGH = 180, LOW = 70;
+    const chart = byId("chart");
+    let shown = { now: null, result: null };
+
+    const zone = (glucose) => (Math.round(glucose) > HIGH ? "high" : Math.round(glucose) < LOW ? "low" : "");
+    const zoneWords = { high: ", above 180", low: ", below 70", "": "" };
+    const signed = (change) => (change > 0 ? "+" : change < 0 ? "\u2212" : "") + Math.abs(change);
+
+    function show(now, result) {
+      shown = { now: now, result: result };
+      fillNumber("now", now, "mg/dL");
+      if (result) {
+        const in60 = now + result.change_60;
+        fillNumber("in-60", in60, "mg/dL, " + signed(Math.round(result.change_60)));
+      }
+      drawChart();
+    }
+
+    function fillNumber(id, glucose, note) {
+      byId(id).textContent = Math.round(glucose);
+      byId(id).className = "number " + zone(glucose);
+      byId(id + "-note").textContent = note + zoneWords[zone(glucose)];
+    }
 
     function add(tag, attributes, text) {
       const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -122,77 +306,99 @@
         + t * t * (3 - 2 * t) * points[i + 1].glucose + t * t * (t - 1) * 30 * tilt[i + 1];
     }
 
-    function drawProjection(now, result) {
-      const points = [0, 30, 60, 90, 120].map((minute) => ({
+    function drawChart() {
+      const { now, result } = shown;
+      const times = result ? [0, 30, 60, 90, 120] : now === null ? [] : [0];
+      const points = times.map((minute) => ({
         minute: minute,
         glucose: minute === 0 ? now : now + result["change_" + minute],
         error: USUAL_ERROR[minute],
       }));
-      const highest = Math.max(...points.map((p) => p.glucose + p.error));
-      const lowest = Math.min(...points.map((p) => p.glucose - p.error));
-      const top = Math.max(300, Math.ceil(highest / 50) * 50);
-      const bottom = Math.min(40, Math.floor(lowest / 20) * 20);
-      const x = (minute) => 48 + minute / 120 * 520;
-      const y = (glucose) => 280 - (glucose - bottom) / (top - bottom) * 260;
-      const label = (p) => (p.minute === 0 ? "Now" : "+" + p.minute + " min");
-      const shortLabel = (p) => (p.minute === 0 ? "Now" : "+" + p.minute);
+      const width = chart.clientWidth, height = chart.clientHeight;
+      const left = 56, right = width - 24, bottomEdge = height - 72;
+      const top = Math.max(200, ...points.map((p) => p.glucose + p.error + 8));
+      const bottom = Math.min(50, ...points.map((p) => p.glucose - p.error - 8));
+      const x = (minute) => left + minute / 120 * (right - left);
+      const y = (glucose) => bottomEdge - (glucose - bottom) / (top - bottom) * (bottomEdge - 8);
+      const label = (p) => (p.minute === 0 ? "Now" : "In " + p.minute + " min");
 
       chart.replaceChildren();
-      add("rect", { x: 48, y: y(180), width: 520, height: y(70) - y(180), fill: "#f3f3f3" });
-      for (let glucose = 100; glucose <= top; glucose += 100) {
-        add("line", { x1: 48, x2: 568, y1: y(glucose), y2: y(glucose), stroke: "#e7e7e7" });
-        add("text", { x: 40, y: y(glucose) + 4, "text-anchor": "end" }, glucose);
-      }
-      for (const limit of [70, 180]) {
-        add("line", { x1: 48, x2: 568, y1: y(limit), y2: y(limit), stroke: "#666666", "stroke-width": 1.5, "stroke-dasharray": "6 4" });
-        add("text", { x: 574, y: y(limit) + 4 }, limit);
+      chart.setAttribute("viewBox", "0 0 " + width + " " + height);
+      add("rect", { x: left - 8, y: y(HIGH), width: width - left + 8, height: y(LOW) - y(HIGH), fill: "var(--in-range)" });
+      for (const limit of [LOW, HIGH]) add("text", { x: left - 16, y: y(limit) + 6, "text-anchor": "end" }, limit);
+      for (const minute of [0, 30, 60, 90, 120]) {
+        add("text", { x: x(minute), y: height - 8, "text-anchor": minute === 120 ? "end" : "middle", dx: minute === 120 ? 24 : 0 },
+          minute === 0 ? "Now" : minute === 120 ? "120 min" : minute);
       }
       for (const p of points) {
-        add("text", { x: x(p.minute), y: 304, "text-anchor": "middle" }, shortLabel(p));
+        add("text", { x: x(p.minute), y: height - 36, "text-anchor": "middle", class: "value " + zone(p.glucose) }, Math.round(p.glucose));
+      }
+      chart.setAttribute("aria-label", "Glucose chart. " + points.map((p) => label(p) + ", " + Math.round(p.glucose) + zoneWords[zone(p.glucose)]).join(". "));
+
+      const marker = add("line", { y1: 8, y2: bottomEdge, stroke: "var(--line)", visibility: "hidden" });
+
+      if (result) {
+        // the same line drawn three times, each cut to its own zone, so its color always matches the glucose
+        let path = "";
+        for (let minute = 0; minute <= 120; minute += 2) path += (minute ? "L" : "M") + x(minute) + " " + y(smooth(points, minute));
+        const zones = { high: [0, y(HIGH)], range: [y(HIGH), y(LOW)], low: [y(LOW), height] };
+        const colors = { high: "var(--high)", range: "var(--ink)", low: "var(--low)" };
+        for (const name in zones) {
+          const clip = add("clipPath", { id: "zone-" + name });
+          clip.appendChild(add("rect", { x: 0, y: zones[name][0], width: width, height: Math.max(0, zones[name][1] - zones[name][0]) }));
+          add("path", { d: path, fill: "none", stroke: colors[name], "stroke-width": 2, "clip-path": "url(#zone-" + name + ")" });
+        }
       }
 
-      const upper = points.map((p) => x(p.minute) + "," + y(p.glucose + p.error));
-      const lower = points.map((p) => x(p.minute) + "," + y(p.glucose - p.error)).reverse();
-      add("polygon", { points: upper.concat(lower).join(" "), fill: "#257de0", "fill-opacity": 0.12 });
-
-      for (let minute = 5; minute < 120; minute += 5) {
-        if (minute % 30 !== 0) add("circle", { cx: x(minute), cy: y(smooth(points, minute)), r: 3, fill: "#257de0" });
-      }
+      // filled dot = measured, hollow dots = predicted, thin bar = the usual error
       for (const p of points) {
-        add("circle", { cx: x(p.minute), cy: y(p.glucose), r: 6, fill: "#257de0", stroke: "#ffffff", "stroke-width": 2 });
-        add("text", { x: x(p.minute), y: y(p.glucose) - 13, "text-anchor": "middle", class: "value" }, p.glucose.toFixed(0));
+        const color = { high: "var(--high)", low: "var(--low)", "": "var(--ink)" }[zone(p.glucose)];
+        if (p.error) add("line", { x1: x(p.minute), x2: x(p.minute), y1: y(p.glucose + p.error), y2: y(p.glucose - p.error), stroke: "var(--line)" });
+        add("circle", { cx: x(p.minute), cy: y(p.glucose), r: 6, stroke: color, "stroke-width": 2, fill: p.minute === 0 ? color : "var(--background)" });
       }
 
-      // move over the chart (or tap it) to read the nearest prediction
-      const marker = add("line", { y1: 20, y2: 280, stroke: "#666666", visibility: "hidden" });
-      const readout = document.getElementById("readout");
-      const hint = "Move over the chart to read each time.";
+      // move over the chart (or tap it) to read the nearest time
+      const readout = byId("readout");
+      const hint = result ? "Bars show the usual error. Real readings often land outside them." : "Enter a meal and press Predict to see the next two hours.";
       readout.textContent = hint;
       chart.onpointermove = (event) => {
-        const box = chart.getBoundingClientRect();
-        const minute = ((event.clientX - box.left) / box.width * 640 - 48) / 520 * 120;
+        if (!result) return;
+        const minute = (event.clientX - chart.getBoundingClientRect().left - left) / (right - left) * 120;
         const p = points[Math.max(0, Math.min(4, Math.round(minute / 30)))];
         marker.setAttribute("x1", x(p.minute));
         marker.setAttribute("x2", x(p.minute));
         marker.setAttribute("visibility", "visible");
-        readout.textContent = p.glucose.toFixed(0) + " mg/dL, " + label(p).toLowerCase()
-          + (p.error ? " (usual error " + p.error + " either way)" : "");
+        readout.textContent = label(p) + ": " + Math.round(p.glucose) + " mg/dL" + zoneWords[zone(p.glucose)]
+          + (p.error ? ". Usual error " + p.error + " either way." : ".");
       };
+      chart.onpointerdown = chart.onpointermove;
       chart.onpointerleave = () => {
         marker.setAttribute("visibility", "hidden");
         readout.textContent = hint;
       };
 
-      const rows = document.getElementById("rows");
+      const rows = byId("rows");
       rows.replaceChildren();
       for (const p of points) {
         const row = rows.insertRow();
-        const change = Math.round(p.glucose - now);
         row.insertCell().textContent = label(p);
-        row.insertCell().textContent = p.glucose.toFixed(0) + " mg/dL";
-        row.insertCell().textContent = p.minute === 0 ? "-" : (change > 0 ? "+" : "") + change;
+        row.insertCell().textContent = Math.round(p.glucose) + " mg/dL" + zoneWords[zone(p.glucose)];
+        row.insertCell().textContent = p.minute === 0 ? "" : signed(Math.round(p.glucose - now));
       }
-      document.getElementById("projection").hidden = false;
+      byId("numbers").hidden = !result;
+    }
+
+    let drawnWidth = 0;
+    new ResizeObserver(() => {
+      if (chart.clientWidth !== drawnWidth) { drawnWidth = chart.clientWidth; drawChart(); }
+    }).observe(chart);
+
+    if (isMyPage) {
+      fillFromDexcom();
+    } else {
+      const example = JSON.parse(byId("example").textContent);
+      byId("mode").textContent = "Example: " + describe(example.meal);
+      show(example.meal.glucose_at_meal, example.result);
     }
   </script>
 </body>

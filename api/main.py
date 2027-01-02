@@ -9,9 +9,11 @@ import joblib
 from sqlalchemy.orm import Session
 from api.db import engine, Prediction, Base
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from ml.dexcom_live import read_dexcom, current_and_trend
 
 app = FastAPI()
+app.mount("/static/fonts", StaticFiles(directory="api/static/fonts", check_dir=False))
 Base.metadata.create_all(engine)
 model = joblib.load("models/glucose_model.joblib")
 other_models = {minutes: joblib.load(f"models/glucose_model_{minutes}.joblib") for minutes in [30, 90, 120]}
